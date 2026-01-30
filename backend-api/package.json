@@ -1,0 +1,17 @@
+{
+  "name": "fpl-backend-api",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "FPL Return Consistency API Server",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "keywords": ["fpl", "api", "fantasy-premier-league"],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "node-fetch": "^3.3.2"
+  }
+}

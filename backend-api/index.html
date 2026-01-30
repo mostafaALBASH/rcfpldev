@@ -1,0 +1,444 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FPL Data Fetcher</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { 
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        margin: 0;
+        padding: 20px;
+        background: #f5f5f5;
+      }
+      .container { max-width: 900px; margin: 0 auto; }
+      h1 { color: #222; margin-top: 0; }
+      .card { 
+        background: white;
+        border-radius: 8px;
+        padding: 20px;
+        margin: 20px 0;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 16px;
+        margin: 16px 0;
+      }
+      label {
+        display: block;
+        font-weight: 500;
+        color: #333;
+        margin-bottom: 6px;
+        font-size: 14px;
+      }
+      input {
+        display: block;
+        width: 100%;
+        padding: 10px;
+        border: 1px solid #ddd;
+        border-radius: 6px;
+        font-size: 14px;
+      }
+      input:focus {
+        outline: none;
+        border-color: #0066cc;
+        box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.1);
+      }
+      .button-group {
+        display: flex;
+        gap: 10px;
+        margin-top: 20px;
+      }
+      button {
+        flex: 1;
+        padding: 12px;
+        border: none;
+        border-radius: 6px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s;
+      }
+      .btn-primary {
+        background: #0066cc;
+        color: white;
+      }
+      .btn-primary:hover { background: #0052a3; }
+      .btn-primary:disabled { background: #ccc; cursor: not-allowed; }
+      .btn-secondary {
+        background: #28a745;
+        color: white;
+      }
+      .btn-secondary:hover { background: #218838; }
+      .btn-secondary:disabled { background: #ccc; cursor: not-allowed; }
+      .progress-bar {
+        width: 100%;
+        height: 8px;
+        background: #e0e0e0;
+        border-radius: 4px;
+        overflow: hidden;
+        margin: 12px 0;
+      }
+      .progress-fill {
+        height: 100%;
+        background: #0066cc;
+        transition: width 0.3s;
+      }
+      .status-badge {
+        display: inline-block;
+        padding: 4px 8px;
+        border-radius: 4px;
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+      }
+      .status-running {
+        background: #fff3cd;
+        color: #856404;
+      }
+      .status-ready {
+        background: #d4edda;
+        color: #155724;
+      }
+      .status-error {
+        background: #f8d7da;
+        color: #721c24;
+      }
+      pre {
+        background: #1e1e1e;
+        color: #d4d4d4;
+        padding: 16px;
+        border-radius: 6px;
+        overflow: auto;
+        font-size: 12px;
+        line-height: 1.4;
+      }
+      .stat {
+        display: inline-block;
+        margin-right: 20px;
+        margin-bottom: 12px;
+      }
+      .stat-label {
+        display: block;
+        color: #666;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+      }
+      .stat-value {
+        display: block;
+        font-size: 24px;
+        font-weight: 700;
+        color: #222;
+      }
+      .info-box {
+        background: #e7f3ff;
+        border-left: 4px solid #0066cc;
+        padding: 12px;
+        margin: 12px 0;
+        border-radius: 4px;
+        font-size: 13px;
+        color: #004085;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>📊 FPL Data Fetcher</h1>
+      <p style="color: #666; margin-top: 0;">Fetch Fantasy Premier League player data with automatic retry & throttling</p>
+
+      <div class="card">
+        <h2 style="margin-top: 0;">Options</h2>
+        
+        <div class="grid">
+          <div>
+            <label for="delayMs">Delay between requests (ms)</label>
+            <input id="delayMs" type="number" value="200" min="0" step="50" />
+            <div style="font-size: 12px; color: #666; margin-top: 4px;">200ms = safe, 0 = fastest</div>
+          </div>
+
+          <div>
+            <label for="maxPlayers">Max players to fetch (0 = all)</label>
+            <input id="maxPlayers" type="number" value="0" min="0" step="10" />
+            <div style="font-size: 12px; color: #666; margin-top: 4px;">For testing: try 50</div>
+          </div>
+        </div>
+
+        <div class="info-box">
+          💡 <strong>Workflow:</strong> Click "Fetch Data" to download player data, then "Analyze & Export" to generate the CSV file
+        </div>
+
+        <div class="button-group">
+          <button id="runBtn" class="btn-primary">🚀 Fetch Data</button>
+          <button id="analyzeBtn" class="btn-secondary">📊 Analyze & Export</button>
+          <button id="exportJsonBtn" class="btn-secondary">📦 Convert to PlayerMetrics JSON</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 style="margin-top: 0;">
+          Status
+          <span id="statusBadge" class="status-badge status-ready">Ready</span>
+        </h2>
+        
+        <div id="statusContent" style="display: none;">
+          <div class="stat">
+            <span class="stat-label">Progress</span>
+            <span class="stat-value" id="fetchedCount">0</span>
+            <span style="font-size: 14px; color: #666;" id="totalCount">/ 0</span>
+          </div>
+
+          <div class="stat">
+            <span class="stat-label">Elapsed</span>
+            <span class="stat-value" id="elapsedSecs">0</span>
+            <span style="font-size: 14px; color: #666;">sec</span>
+          </div>
+
+          <div class="stat">
+            <span class="stat-label">% Complete</span>
+            <span class="stat-value" id="progressPct">0%</span>
+          </div>
+
+          <div class="progress-bar">
+            <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+          </div>
+
+          <div id="currentPlayerDiv" style="margin-top: 12px; padding: 10px; background: #f9f9f9; border-radius: 4px;">
+            <span style="color: #666; font-size: 12px;">Current player:</span>
+            <span id="currentPlayer" style="font-weight: 600; display: block;">—</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 style="margin-top: 0;">Output</h2>
+        <pre id="out">{}</pre>
+      </div>
+    </div>
+
+    <script type="module">
+      const out = document.getElementById("out");
+      const statusBadge = document.getElementById("statusBadge");
+      const statusContent = document.getElementById("statusContent");
+      const fetchedCount = document.getElementById("fetchedCount");
+      const totalCount = document.getElementById("totalCount");
+      const elapsedSecs = document.getElementById("elapsedSecs");
+      const progressPct = document.getElementById("progressPct");
+      const progressFill = document.getElementById("progressFill");
+      const currentPlayer = document.getElementById("currentPlayer");
+
+      let pollingInterval = null;
+
+      function log(obj) {
+        out.textContent = JSON.stringify(obj, null, 2);
+      }
+
+      function updateStatus(status) {
+        statusContent.style.display = "block";
+        fetchedCount.textContent = status.fetched || status.playerCount || 0;
+        totalCount.textContent = `/ ${status.total || status.totalPlayers || 0}`;
+        elapsedSecs.textContent = status.elapsedSeconds || 0;
+        progressPct.textContent = `${status.progressPercent || 0}%`;
+        progressFill.style.width = `${status.progressPercent || 0}%`;
+        
+        const playerName = status.playerName || (status.currentId ? `ID: ${status.currentId}` : "—");
+        currentPlayer.textContent = playerName;
+
+        if (status.jobInProgress) {
+          statusBadge.textContent = "🔄 Running";
+          statusBadge.className = "status-badge status-running";
+        } else if (status.error) {
+          statusBadge.textContent = "❌ Error";
+          statusBadge.className = "status-badge status-error";
+        } else {
+          statusBadge.textContent = "✅ Ready";
+          statusBadge.className = "status-badge status-ready";
+        }
+      }
+
+      async function pollStatus() {
+        try {
+          const res = await fetch("http://localhost:3001/status");
+          if (!res.ok) return;
+          const status = await res.json();
+          updateStatus(status);
+          log(status);
+
+          if (!status.jobInProgress && pollingInterval) {
+            clearInterval(pollingInterval);
+            pollingInterval = null;
+          }
+        } catch (err) {
+          console.error("Poll error:", err);
+        }
+      }
+
+      async function downloadCSV() {
+        try {
+          const res = await fetch("http://localhost:3001/download");
+          if (!res.ok) {
+            const err = await res.json();
+            log({ error: err.error || "Download failed" });
+            return;
+          }
+          
+          const blob = await res.blob();
+          const url = window.URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "metrics_latest.csv";
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          window.URL.revokeObjectURL(url);
+          
+          log({ status: "✅ CSV downloaded successfully" });
+        } catch (err) {
+          log({ error: `Download failed: ${err.message}` });
+        }
+      }
+
+      document.getElementById("analyzeBtn").onclick = async () => {
+        const analyzeBtn = document.getElementById("analyzeBtn");
+        analyzeBtn.disabled = true;
+        statusBadge.textContent = "🔄 Running";
+        statusBadge.className = "status-badge status-running";
+        log({ status: "🔄 Starting analysis...", timestamp: new Date().toISOString() });
+
+        try {
+          const eventSource = new EventSource("http://localhost:3001/analyze");
+
+          eventSource.onmessage = (event) => {
+            try {
+              const data = JSON.parse(event.data);
+
+              if (data.type === "start") {
+                statusContent.style.display = "block";
+                log({ 
+                  status: "⏳ Analysis started",
+                  totalPlayers: data.totalPlayers,
+                  timestamp: data.timestamp
+                });
+              } else if (data.type === "progress") {
+                updateStatus(data);
+              } else if (data.type === "complete") {
+                eventSource.close();
+                statusBadge.textContent = "✅ Complete";
+                statusBadge.className = "status-badge status-ready";
+                currentPlayer.textContent = "—";
+                log({
+                  status: "✅ Analysis complete!",
+                  playersAnalyzed: data.playersAnalyzed,
+                  message: "Starting download...",
+                  timestamp: data.timestamp
+                });
+                analyzeBtn.disabled = false;
+                downloadCSV();
+              } else if (data.type === "error" || data.error) {
+                eventSource.close();
+                statusBadge.textContent = "❌ Error";
+                statusBadge.className = "status-badge status-error";
+                currentPlayer.textContent = "—";
+                log({ error: data.error, timestamp: new Date().toISOString() });
+                analyzeBtn.disabled = false;
+              }
+            } catch (parseErr) {
+              console.error("Error parsing event:", parseErr, event.data);
+            }
+          };
+
+          eventSource.onerror = (err) => {
+            console.error("EventSource error:", err);
+            eventSource.close();
+            statusBadge.textContent = "❌ Error";
+            statusBadge.className = "status-badge status-error";
+            currentPlayer.textContent = "—";
+            log({ error: "Stream connection lost" });
+            analyzeBtn.disabled = false;
+          };
+        } catch (err) {
+          log({ error: err.message });
+          analyzeBtn.disabled = false;
+        }
+      };
+
+      document.getElementById("runBtn").onclick = async () => {
+        const runBtn = document.getElementById("runBtn");
+        runBtn.disabled = true;
+        statusBadge.textContent = "🔄 Running";
+        statusBadge.className = "status-badge status-running";
+        statusContent.style.display = "block";
+        log({ status: "Sending request..." });
+
+        const payload = {
+          delayMs: Number(document.getElementById("delayMs").value),
+          maxPlayers: Number(document.getElementById("maxPlayers").value),
+        };
+
+        try {
+          const res = await fetch("http://localhost:3001/run", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+
+          if (!res.ok) {
+            const err = await res.json();
+            log({ error: err.error, status: res.status });
+            statusBadge.textContent = "❌ Error";
+            statusBadge.className = "status-badge status-error";
+            runBtn.disabled = false;
+            return;
+          }
+
+          if (!pollingInterval) {
+            pollingInterval = setInterval(pollStatus, 500);
+            pollStatus();
+          }
+
+          const result = await res.json();
+          log(result);
+          currentPlayer.textContent = "—";
+          runBtn.disabled = false;
+        } catch (err) {
+          log({ error: err.message });
+          statusBadge.textContent = "❌ Error";
+          statusBadge.className = "status-badge status-error";
+          runBtn.disabled = false;
+        }
+      };
+
+      document.getElementById("exportJsonBtn").onclick = async () => {
+        try {
+          log({ status: "⏳ Exporting JSON..." });
+          
+          const res = await fetch("http://localhost:3001/export-json");
+          if (!res.ok) {
+            const err = await res.json();
+            log({ error: err.error || "Export failed" });
+            return;
+          }
+          
+          const blob = await res.blob();
+          const url = window.URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "player-metrics.json";
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          window.URL.revokeObjectURL(url);
+          
+          log({ status: "✅ JSON exported successfully", filename: "player-metrics.json" });
+        } catch (err) {
+          log({ error: `Export failed: ${err.message}` });
+        }
+      };
+
+      pollStatus();
+    </script>
+  </body>
+</html>
